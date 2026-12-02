@@ -236,7 +236,7 @@ def main():
     spaces = defaultdict(list)
     for name, (mh, long_text) in sigs.items():
         spaces["long" if long_text else "short"].append(name)
-    overlap_rows, flags = [], defaultdict(set)
+    overlap_rows, flags, match, owner = [], defaultdict(set), defaultdict(set), {}
     for space, names in spaces.items():
         lsh = MinHashLSH(threshold=THRESH, num_perm=NUM_PERM)
         ids = {}
@@ -252,6 +252,8 @@ def main():
                     other = ids[int(j)]
                     if other != name:
                         flags[idx].add(other)
+                        match[idx].add(int(j))
+                        owner[int(j)] = other
         for a in names:
             for b in names:
                 if a < b:
@@ -264,6 +266,9 @@ def main():
         shared = (full.corpus == "WELFake") & full.dup_in.str.contains(r"(?:^|;)ISOT(?:;|$)")
         print(f"WELFake: dropping {int(shared.sum())} articles shared with ISOT", flush=True)
         full = full[~shared]
+        # recompute flags against the items that remain, so ISOT items are no longer flagged by dropped articles
+        kept = set(full.index)
+        full["dup_in"] = [";".join(sorted({owner[j] for j in match[i] if j in kept})) for i in full.index]
     pd.DataFrame(overlap_rows).to_csv(os.path.join(C.RESULTS, "cross_corpus_overlap.csv"), index=False)
     keep_cols = ["id", "corpus", "unit", "construct", "lang", "text", "title", "body", "label",
                  "group", "dup_in", "label4", "title_en", "split", "category", "tid"]
